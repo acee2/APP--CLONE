@@ -16,7 +16,7 @@ final class ControlsView: UIView {
     private var buttons: [Btn] = []
     private var dpadCenter = CGPoint.zero
     private var dpadRadius: CGFloat = 72
-    private var mask: UInt32 = 0
+    private var pressedMask: UInt32 = 0
     private let haptic = UIImpactFeedbackGenerator(style: .light)
 
     override init(frame: CGRect) {
@@ -90,13 +90,13 @@ final class ControlsView: UIView {
             UIBezierPath(roundedRect: r, cornerRadius: radius).fill()
         }
         fill(CGRect(x: c.x - t / 2, y: c.y - t / 2, width: t, height: t), false, 6)
-        fill(CGRect(x: c.x - t / 2, y: c.y - dp, width: t, height: dp - t / 2 + 4), mask & (1 << 4) != 0, 10)
-        fill(CGRect(x: c.x - t / 2, y: c.y + t / 2 - 4, width: t, height: dp - t / 2 + 4), mask & (1 << 5) != 0, 10)
-        fill(CGRect(x: c.x - dp, y: c.y - t / 2, width: dp - t / 2 + 4, height: t), mask & (1 << 6) != 0, 10)
-        fill(CGRect(x: c.x + t / 2 - 4, y: c.y - t / 2, width: dp - t / 2 + 4, height: t), mask & (1 << 7) != 0, 10)
+        fill(CGRect(x: c.x - t / 2, y: c.y - dp, width: t, height: dp - t / 2 + 4), pressedMask & (1 << 4) != 0, 10)
+        fill(CGRect(x: c.x - t / 2, y: c.y + t / 2 - 4, width: t, height: dp - t / 2 + 4), pressedMask & (1 << 5) != 0, 10)
+        fill(CGRect(x: c.x - dp, y: c.y - t / 2, width: dp - t / 2 + 4, height: t), pressedMask & (1 << 6) != 0, 10)
+        fill(CGRect(x: c.x + t / 2 - 4, y: c.y - t / 2, width: dp - t / 2 + 4, height: t), pressedMask & (1 << 7) != 0, 10)
 
         for b in buttons {
-            let pressed = mask & (1 << UInt32(b.id)) != 0
+            let pressed = pressedMask & (1 << UInt32(b.id)) != 0
             (pressed ? on : off).setFill()
             if b.round { UIBezierPath(ovalIn: b.rect).fill() }
             else { UIBezierPath(roundedRect: b.rect, cornerRadius: b.rect.height / 2).fill() }
@@ -128,9 +128,9 @@ final class ControlsView: UIView {
                 m |= maskAt(t.location(in: self))
             }
         }
-        if m != mask {
-            if m & ~mask != 0 { haptic.impactOccurred() }
-            mask = m
+        if m != pressedMask {
+            if m & ~pressedMask != 0 { haptic.impactOccurred() }
+            pressedMask = m
             lele_set_input(m)
             setNeedsDisplay()
         }
