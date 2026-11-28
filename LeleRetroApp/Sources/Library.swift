@@ -154,7 +154,7 @@ final class Library: ObservableObject {
                 try? self.fm.removeItem(at: session)
                 var msg = count > 0 ? "BIOS aggiunto (\(count) file)." : ""
                 if !errors.isEmpty { msg += (msg.isEmpty ? "" : "\n") + errors.joined(separator: "\n") }
-                DispatchQueue.main.async { self.busy = nil; self.notice = msg.isEmpty ? nil : msg }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { self.busy = nil; self.notice = msg.isEmpty ? nil : msg }
                 return
             }
 
@@ -212,14 +212,14 @@ final class Library: ObservableObject {
             }
             try? self.fm.removeItem(at: session)
             self.reload()
-            DispatchQueue.main.async {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
                 self.busy = nil
                 var parts: [String] = []
                 if added > 0 { parts.append(added == 1 ? "1 gioco aggiunto." : "\(added) giochi aggiunti.") }
                 parts.append(contentsOf: errors)
                 self.notice = parts.isEmpty ? nil : parts.joined(separator: "\n")
                 self.queue.append(contentsOf: toAsk)
-                if self.pending == nil && self.notice == nil { self.advanceQueue() }
+                if self.pending == nil { self.advanceQueue() }
             }
         }
     }
