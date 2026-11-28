@@ -1,9 +1,7 @@
-name: Build LeleRetro (unsigned IPA)
+name: Build LeleRetro Classic (RetroArch based, manual only)
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
 
 permissions:
   contents: read
@@ -46,8 +44,6 @@ jobs:
           set +e
           mkdir -p cores && cd cores
           BASE="https://buildbot.libretro.com/nightly/apple/ios-arm64/latest"
-          echo "== relevant names in index =="
-          curl -fsSL "$BASE/" | grep -o 'href="[^"]*zip"' | grep -E 'ppsspp|play|pcsx|dolphin|flycast|melon|mupen|mgba|gambatte|nestopia|fceumm|genesis|picodrive|saturn|yaba|swan|duck|beetle|mednafen|stella|handy|fbneo|snes9x_|vb' | sed 's#.*/##'
           for c in $(cat ../cores.txt); do
             got=0
             for suffix in _libretro_ios.dylib.zip _libretro.dylib.zip; do
