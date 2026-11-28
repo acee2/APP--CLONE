@@ -1,0 +1,136 @@
+name: Build LeleRetro App (unsigned IPA)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'LeleRetroApp/**'
+      - '.github/workflows/build-app.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Get libretro header
+        run: |
+          git clone --depth 1 https://github.com/libretro/libretro-common.git /tmp/libretro-common
+          cp /tmp/libretro-common/include/libretro.h LeleRetroApp/Sources/libretro.h
+
+      - name: Make app icon
+        working-directory: LeleRetroApp
+        run: |
+          python3 - <<'PY'
+          import zlib, struct, os, math
+          N = 1024
+          rows = []
+          for y in range(N):
+              row = bytearray([0])
+              for x in range(N):
+                  t = (x + y) / (2.0 * N)
+                  r = int(88 + (20 - 88) * t); g = int(60 + (150 - 60) * t); b = int(220 + (235 - 220) * t)
+                  dx, dy = x - 512, y - 560
+                  white = False
+                  # controller body
+                  if abs(dx) < 330 and abs(dy) < 150: white = True
+                  if (dx + 250) ** 2 + (dy + 0) ** 2 < 150 ** 2 or (dx - 250) ** 2 + dy ** 2 < 150 ** 2: white = True
+                  # cut-outs: d-pad and buttons
+                  if white:
+                      lx, ly = dx + 200, dy
+                      if (abs(lx) < 28 and abs(ly) < 90) or (abs(ly) < 28 and abs(lx) < 90): r, g, b = 60, 70, 150
+                      for bx, by in ((150, -30), (230, 30)):
+                          if (dx - bx) ** 2 + (dy - by) ** 2 < 34 ** 2: r, g, b = 60, 70, 150
+                  else:
+                      pass
+                  if white and not (r == 60 and g == 70 and b == 150): r, g, b = 255, 255, 255
+                  row += bytes((r, g, b))
+              rows.append(bytes(row))
+          raw = b''.join(rows)
+          def chunk(tag, data):
+              c = struct.pack('>I', len(data)) + tag + data
+              return c + struct.pack('>I', zlib.crc32(tag + data) & 0xffffffff)
+          png = b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', N, N, 8, 2, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(raw, 6)) + chunk(b'IEND', b'')
+          d = 'Assets.xcassets/AppIcon.appiconset'
+          os.makedirs(d, exist_ok=True)
+          open(d + '/icon.png', 'wb').write(png)
+          open(d + '/Contents.json', 'w').write('{"images":[{"filename":"icon.png","idiom":"universal","platform":"ios","size":"1024x1024"}],"info":{"author":"xcode","version":1}}')
+          open('Assets.xcassets/Contents.json', 'w').write('{"info":{"author":"xcode","version":1}}')
+          PY
+
+      - name: Install XcodeGen and create the project
+        working-directory: LeleRetroApp
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Compile app (no signing, Release)
+        working-directory: LeleRetroApp
+        run: |
+          xcodebuild -project LeleRetro.xcodeproj -scheme LeleRetro -configuration Release \
+            -destination generic/platform=iOS -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" > build.log 2>&1 \
+            || { echo "=== ERRORS ==="; grep -E "error:" build.log | sort -u | head -40; echo "=== LAST LINES ==="; tail -n 40 build.log; exit 1; }
+          tail -n 5 build.log
+
+      - name: Download iOS cores
+        working-directory: LeleRetroApp
+        run: |
+          set +e
+          mkdir -p cores && cd cores
+          BASE="https://buildbot.libretro.com/nightly/apple/ios-arm64/latest"
+          for c in $(cat ../cores.txt); do
+            got=0
+            for suffix in _libretro_ios.dylib.zip _libretro.dylib.zip; do
+              f="${c}${suffix}"
+              if curl -fsSL -o "$f" "$BASE/$f"; then unzip -oq "$f"; rm -f "$f"; echo "OK $c"; got=1; break; fi
+            done
+            [ "$got" = 1 ] || echo "MISSING $c"
+          done
+          ls -la
+
+      - name: Package IPA (cores as frameworks)
+        working-directory: LeleRetroApp
+        run: |
+          APP=build/Build/Products/Release-iphoneos/LeleRetro.app
+          ls "$APP"
+          FW="$APP/Frameworks"; mkdir -p "$FW"
+          DEPLOY=$(/usr/libexec/PlistBuddy -c "Print :MinimumOSVersion" "$APP/Info.plist" 2>/dev/null || echo 15.0)
+          echo "deployment target: $DEPLOY"
+          for d in cores/*.dylib; do
+            [ -f "$d" ] || continue
+            base=$(basename "$d" .dylib); base="${base%_ios}"; fw="${base//_/.}"
+            sdk=$(vtool -show-build "$d" | grep -m1 sdk | awk '{print $2}')
+            vtool -set-build-version ios "$DEPLOY" "${sdk:-$DEPLOY}" -set-build-tool ios ld 1115.7.3 -set-source-version 0.0 -replace -output "$d" "$d" || echo "vtool skipped for $d"
+            mkdir -p "$FW/$fw.framework"
+            lipo -create "$d" -output "$FW/$fw.framework/$fw"
+            cat > "$FW/$fw.framework/Info.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+          <key>CFBundleExecutable</key><string>$fw</string>
+          <key>CFBundleIdentifier</key><string>com.lele.core.$fw</string>
+          <key>CFBundleName</key><string>$fw</string>
+          <key>CFBundlePackageType</key><string>FMWK</string>
+          <key>CFBundleVersion</key><string>1</string>
+          <key>CFBundleShortVersionString</key><string>1.0</string>
+          <key>MinimumOSVersion</key><string>$DEPLOY</string>
+          <key>CFBundleSupportedPlatforms</key><array><string>iPhoneOS</string></array>
+          </dict></plist>
+          PLIST
+            codesign --force --sign - "$FW/$fw.framework"
+            echo "framework: $fw"
+          done
+          mkdir Payload && cp -R "$APP" Payload/
+          zip -qry LeleRetro-App-unsigned.ipa Payload
+          ls -la LeleRetro-App-unsigned.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LeleRetro-App-unsigned-ipa
+          path: LeleRetroApp/LeleRetro-App-unsigned.ipa
