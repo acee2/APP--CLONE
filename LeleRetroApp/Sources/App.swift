@@ -71,10 +71,17 @@ struct ContentView: View {
                 .ignoresSafeArea()
                 .statusBar(hidden: true)
         }
-        .alert("LeleRetro",
-               isPresented: Binding(get: { library.notice != nil }, set: { if !$0 { library.notice = nil } }),
-               actions: { Button("OK") { library.advanceQueue() } },
-               message: { Text(library.notice ?? "") })
+        .overlay(alignment: .bottom) {
+            if let n = library.notice {
+                VStack(spacing: 10) {
+                    Text(n).font(.subheadline).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+                    Button("OK") { library.notice = nil; library.advanceQueue() }.buttonStyle(.borderedProminent)
+                }
+                .padding(16)
+                .background(RoundedRectangle(cornerRadius: 16).fill(Color(white: 0.18)))
+                .padding(16)
+            }
+        }
     }
 }
 
