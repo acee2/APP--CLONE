@@ -23,6 +23,12 @@ jobs:
       - name: Apply LeleRetro branding
         run: bash branding/apply.sh RetroArch
 
+      - name: Fetch menu assets (icons for the graphical menu)
+        continue-on-error: true
+        run: |
+          curl -fsSL -o RetroArch/pkg/apple/OSX/assets.zip https://buildbot.libretro.com/assets/frontend/assets.zip
+          ls -la RetroArch/pkg/apple/OSX/assets.zip
+
       - name: Compile app (no signing, Release)
         working-directory: RetroArch
         run: |
@@ -52,11 +58,24 @@ jobs:
           done
           ls -la
 
-      - name: Package IPA
+      - name: Package IPA (cores as frameworks, like official RetroArch)
         run: |
           APP=$(find RetroArch/build -name "*.app" -maxdepth 6 | head -n1)
           echo "APP=$APP"
-          mkdir -p "$APP/modules" && cp -v cores/*.dylib "$APP/modules/" 2>/dev/null || true
+          FW="$APP/Frameworks"; mkdir -p "$FW"
+          DEPLOY=$(/usr/libexec/PlistBuddy -c "Print :MinimumOSVersion" "$APP/Info.plist" 2>/dev/null || echo 15.0)
+          echo "deployment target: $DEPLOY"
+          for d in cores/*.dylib; do
+            [ -f "$d" ] || continue
+            base=$(basename "$d" .dylib); base="${base%_ios}"; fw="${base//_/.}"
+            sdk=$(vtool -show-build "$d" | grep -m1 sdk | awk '{print $2}')
+            vtool -set-build-version ios "$DEPLOY" "${sdk:-$DEPLOY}" -set-build-tool ios ld 1115.7.3 -set-source-version 0.0 -replace -output "$d" "$d" || echo "vtool skipped for $d"
+            mkdir -p "$FW/$fw.framework"
+            lipo -create "$d" -output "$FW/$fw.framework/$fw"
+            sed -e "s,%CORE%,$fw," -e "s,%BUNDLE%,$fw," -e "s,%IDENTIFIER%,$fw," -e "s,%OSVER%,$DEPLOY," RetroArch/pkg/apple/iOS/fw.tmpl > "$FW/$fw.framework/Info.plist"
+            codesign --force --sign - "$FW/$fw.framework"
+            echo "framework: $fw"
+          done
           mkdir Payload && cp -R "$APP" Payload/
           zip -qry LeleRetro-unsigned.ipa Payload
 
