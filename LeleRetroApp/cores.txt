@@ -1,0 +1,16 @@
+pcsx_rearmed
+ppsspp
+play
+mgba
+gambatte
+fceumm
+snes9x
+mupen64plus_next
+melonds
+mednafen_vb
+genesis_plus_gx
+mednafen_saturn
+mednafen_pce
+stella
+handy
+fbneo
