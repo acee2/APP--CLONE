@@ -1,0 +1,58 @@
+name: LeleRetro
+options:
+  bundleIdPrefix: com.lele
+  deploymentTarget:
+    iOS: "15.0"
+  createIntermediateGroups: true
+  generateEmptyDirectories: true
+packages:
+  ZIPFoundation:
+    url: https://github.com/weichsel/ZIPFoundation.git
+    from: 0.9.19
+targets:
+  LeleRetro:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+      - path: Assets.xcassets
+    dependencies:
+      - package: ZIPFoundation
+      - sdk: OpenGLES.framework
+      - sdk: AVFoundation.framework
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.lele.leleretro
+        PRODUCT_NAME: LeleRetro
+        SWIFT_VERSION: "5.0"
+        SWIFT_OBJC_BRIDGING_HEADER: Sources/LeleRetro-Bridging-Header.h
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        MARKETING_VERSION: "2.0"
+        CURRENT_PROJECT_VERSION: "1"
+        GCC_WARN_INHIBIT_ALL_WARNINGS: "YES"
+        OTHER_CFLAGS: "-Wno-deprecated-declarations"
+        ENABLE_BITCODE: "NO"
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: LeleRetro
+        CFBundleShortVersionString: "2.0"
+        UILaunchScreen: {}
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        ITSAppUsesNonExemptEncryption: false
+        UIRequiredDeviceCapabilities: [arm64]
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Giochi
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.data, public.zip-archive]
+schemes:
+  LeleRetro:
+    build:
+      targets:
+        LeleRetro: all
+    archive:
+      config: Release
